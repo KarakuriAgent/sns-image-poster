@@ -24,22 +24,29 @@ export class TwitterApiIoProvider implements TopicProvider {
   private readonly account: string;
   private readonly searchKeyword: string;
   private readonly pattern: RegExp;
-  private readonly baseUrl = "https://api.twitterapi.io/twitter/tweet/advanced_search";
+  private readonly blipbird = env.TOPIC_PROVIDER === "blipbird";
+  private readonly baseUrl = this.blipbird
+    ? "https://api.blipbird.com/twitter/tweet/advanced_search"
+    : "https://api.twitterapi.io/twitter/tweet/advanced_search";
 
   constructor() {
-    if (!env.TWITTER_API_IO_KEY) {
+    const key = this.blipbird ? env.BLIPBIRD_API_KEY?.trim() : env.TWITTER_API_IO_KEY;
+    if (!key) {
+      if (this.blipbird) {
+        throw new TopicFetchError("お題の検索にはBLIPBIRD_API_KEYを設定してください。");
+      }
       throw new TopicFetchError(
         "TWITTER_API_IO_KEYが設定されていません。Xからお題を取得するには設定が必要です。"
       );
     }
-    this.apiKey = env.TWITTER_API_IO_KEY;
+    this.apiKey = key;
     this.account = env.X_TOPIC_SOURCE_ACCOUNT;
     this.searchKeyword = env.TOPIC_SEARCH_KEYWORD;
     this.pattern = new RegExp(env.TOPIC_PATTERN);
   }
 
   getName(): string {
-    return "TwitterApiIoProvider";
+    return this.blipbird ? "BlipbirdTopicProvider" : "TwitterApiIoProvider";
   }
 
   async getTopic(): Promise<TopicSource> {
@@ -81,6 +88,32 @@ export class TwitterApiIoProvider implements TopicProvider {
     const url = new URL(this.baseUrl);
     url.searchParams.set("query", query);
     url.searchParams.set("queryType", "Latest");
+
+    if (this.blipbird) {
+      // 有料の検索は先頭ページだけ。リダイレクト先にキーを転送しない。
+      const res = await fetch(url.toString(), {
+        headers: { "X-API-Key": this.apiKey },
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+      }).catch(() => {
+        throw new TopicFetchError("Blipbirdへの接続に失敗しました");
+      });
+      if (!res.ok) {
+        throw new TopicFetchError(`Blipbird APIエラー: ${res.status}`, { status: res.status });
+      }
+
+      const data = (await res.json().catch(() => null)) as TwitterApiIoResponse | null;
+      if (
+        !Array.isArray(data?.tweets) ||
+        !data.tweets.every((t) =>
+          typeof t?.text === "string" && typeof t.id === "string" && t.id &&
+          typeof t.author?.userName === "string" && t.author.userName
+        )
+      ) {
+        throw new TopicFetchError("Blipbirdの検索結果の形式が不正です");
+      }
+      return data;
+    }
 
     const res = await fetch(url.toString(), {
       method: "GET",
