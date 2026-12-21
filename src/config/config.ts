@@ -13,6 +13,7 @@ function isLegacyScheduleTimes(value: ScheduleTimes): value is string[] {
 // .envから読み込む認証情報のスキーマ（プリセット有無に関わらず常に.envから）
 const credentialsSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
+  BLIPBIRD_API_KEY: z.string().optional(),
   TWITTER_API_IO_KEY: z.string().optional(),
   BUNDLE_SOCIAL_API_KEY: z.string().optional(),
   BUNDLE_SOCIAL_TEAM_ID: z.string().optional(),
@@ -27,7 +28,7 @@ const credentialsSchema = z.object({
 // 動作設定のスキーマ（.envまたはプリセットから）
 const settingsSchema = z.object({
   // お題取得設定
-  TOPIC_PROVIDER: z.enum(["twitter-api-io", "x-api"]).default("twitter-api-io"),
+  TOPIC_PROVIDER: z.enum(["twitter-api-io", "x-api", "blipbird"]).default("twitter-api-io"),
   X_TOPIC_SOURCE_ACCOUNT: z.string().default("today_norma"),
   X_TOPIC_SOURCE_USER_ID: z.string().optional(),
   TOPIC_SEARCH_KEYWORD: z.string().default("今日は"),

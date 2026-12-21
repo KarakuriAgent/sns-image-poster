@@ -4,7 +4,7 @@
 
 ## 機能
 
-- **お題取得**: Xからお題を取得（TwitterAPI.io / X API v2 選択可）
+- **お題取得**: Xからお題を取得（Blipbird / X API v2 選択可）
 - **物語生成**: ClaudeCodeでキャラクター設定に基づいた物語を生成
 - **画像生成**: Gemini 3 Pro Imageで物語のワンシーンを画像化
 - **4コマ漫画モード**: 起承転結の4コマ漫画+挿絵を自動生成
@@ -19,7 +19,7 @@
 - Node.js >= 22.0.0
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) がインストール済みであること（Claude Agent SDK用）
 - [Anthropic API](https://console.anthropic.com/) APIキー（物語生成用）
-- [TwitterAPI.io](https://twitterapi.io/) APIキー（`topicProvider: "twitter-api-io"` でお題を取得する場合）
+- Blipbird APIキー（`topicProvider: "blipbird"` でお題を検索する場合のみ）
 - [X API](https://developer.x.com/) Bearer Token（`topicProvider: "x-api"` でお題を取得する場合）
 - [Gemini API](https://ai.google.dev/) APIキー
 - [bundle.social](https://bundle.social/) APIキー（`snsProvider: "bundle-social"` でSNS投稿する場合）
@@ -47,8 +47,8 @@ APIキーと認証情報のみ`.env`に設定します。その他の設定は�
 ANTHROPIC_API_KEY=your_anthropic_api_key
 
 # お題取得用（いずれか一方を設定）
-# TwitterAPI.io（topicProvider: "twitter-api-io" 時）
-TWITTER_API_IO_KEY=your_api_key
+# Blipbird（topicProvider: "blipbird" 時のみ）
+BLIPBIRD_API_KEY=
 # X API v2（topicProvider: "x-api" 時）
 X_API_BEARER_TOKEN=your_bearer_token
 
@@ -115,10 +115,10 @@ LOG_FILE_PATH=./logs/workflow.jsonl
 | `quoteUrlTargets` | 引用URL付与SNS（配列） | `[]` |
 | `snsProvider` | SNS投稿プロバイダー: `bundle-social` または `upload-post` | `bundle-social` |
 | `uploadPostUserIds` | Upload-PostのプラットフォームごとのユーザーID | - |
-| `topicProvider` | お題取得プロバイダー: `twitter-api-io` または `x-api` | `twitter-api-io` |
+| `topicProvider` | お題取得プロバイダー: `blipbird`、`x-api`、旧 `twitter-api-io`（終了） | `twitter-api-io` |
 | `topicSourceAccount` | お題取得元アカウント（username） | - |
 | `topicSourceUserId` | お題取得元ユーザーID（`x-api` 時、設定するとルックアップ不要） | - |
-| `topicSearchKeyword` | 検索キーワード（`twitter-api-io` 時のみ使用） | - |
+| `topicSearchKeyword` | 検索キーワード（`blipbird` と旧 `twitter-api-io`） | - |
 | `topicPattern` | お題抽出パターン（正規表現） | - |
 | `topicListFile` | お題リストファイル | - |
 | `scheduleTimes` | 定期実行スケジュール（後述） | - |
@@ -184,7 +184,12 @@ assets/characters/
 
 1. `--topic` 引数 → 手動指定
 2. `topicListFile` → ファイルから（1行1お題、ランダム選択、使用後削除）
-3. 上記なし → `topicProvider` 設定に基づき選択（`twitter-api-io` or `x-api`）
+3. 上記なし → `topicProvider` 設定に基づき選択
+
+[TwitterAPI.io](https://twitterapi.io/) は2026-12-19に終了しました。既定の `twitter-api-io` のままでは自動検索できません。
+Blipbird で検索する場合はプリセットに `"topicProvider": "blipbird"` を指定し、専用の `BLIPBIRD_API_KEY` を `.env` に設定します。プリセットを使わない場合は `TOPIC_PROVIDER=blipbird` を指定します。キーだけでは切り替わりません。
+
+検索対象は当日の最新1ページのみで、全件取得の保証はありません。ページ単位の課金で、0件でも最低料金がかかります。自動再試行や他社への切り替えは行いません。メトリクス収集は旧サービスのままで、このキーは使いません。利用をやめるには専用キーと選択設定を外し、手動・ファイル指定または設定済みの `x-api` を使ってください。
 
 ## 使い方
 
@@ -231,15 +236,15 @@ npm run no-post -- -t "猫の日"
 npm run no-post -- -p my-preset -t "猫の日"
 ```
 
-- `prompt-only`: TWITTER_API_IO_KEY, GEMINI_API_KEYを無効化。物語・プロンプト生成のみ実行
-- `no-post`: TWITTER_API_IO_KEY, BUNDLE_SOCIAL_API_KEY, BUNDLE_SOCIAL_TEAM_IDを無効化。画像生成まで実行、投稿はスキップ
+- `prompt-only`: BLIPBIRD_API_KEY, TWITTER_API_IO_KEY, GEMINI_API_KEYを無効化。物語・プロンプト生成のみ実行
+- `no-post`: BLIPBIRD_API_KEY, TWITTER_API_IO_KEY, BUNDLE_SOCIAL_API_KEY, BUNDLE_SOCIAL_TEAM_IDを無効化。画像生成まで実行、投稿はスキップ
 
 ## ワークフロー
 
 ### イラストモード（デフォルト: `contentMode: "illustration"`）
 
 ```
-1. お題取得 (TwitterAPI.io / X API v2)
+1. お題取得 (Blipbird / X API v2)
    └─ 指定アカウントから「今日は○○の日」を取得
 
 2. 物語生成 (Claude Opus 4.5)
@@ -277,7 +282,7 @@ npm run no-post -- -p my-preset -t "猫の日"
 ### 4コマ漫画モード（`contentMode: "manga"`）
 
 ```
-1. お題取得 (TwitterAPI.io / X API v2)
+1. お題取得 (Blipbird / X API v2)
    └─ 指定アカウントから「今日は○○の日」を取得
 
 2. プロット生成 (Claude Opus 4.5)
@@ -324,7 +329,7 @@ src/
 │   └── character-loader.ts # キャラクター読み込み
 ├── providers/
 │   ├── topic/              # お題取得プロバイダー
-│   │   ├── twitter-api-io.ts  # TwitterAPI.io経由
+│   │   ├── twitter-api-io.ts  # Blipbird・旧TwitterAPI.io経由
 │   │   ├── x-api.ts           # X API v2経由
 │   │   ├── file-list.ts       # ファイルリスト
 │   │   └── manual.ts          # CLI引数指定
